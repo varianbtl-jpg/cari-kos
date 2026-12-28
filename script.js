@@ -1,3 +1,6 @@
+// ================= KONFIGURASI FIREBASE REALTIME DATABASE =================
+const FIREBASE_DB_URL = "https://cari-kos-banjarbaru-default-rtdb.asia-southeast1.firebasedatabase.app";
+
 // ================= KOORDINAT 5 KECAMATAN DI BANJARBARU =================
 const BJB_CENTERS = {
   all: { lat: -3.446, lng: 114.822, zoom: 12 },
@@ -19,7 +22,7 @@ const BJB_CAMPUSES = [
   { id: "stai-alfalah", nama: "STAI Al-Falah Banjarbaru", singkat: "STAI Al-Falah", area: "Liang Anggang", lat: -3.4418, lng: 114.7495 }
 ];
 
-// ================= 12 DATA KOS KHUSUS WILAYAH BANJARBARU =================
+// ================= 12 DATA KOS AWAL KHUSUS BANJARBARU =================
 const DEFAULT_KOSTS = [
   {
     id: 401,
@@ -328,15 +331,15 @@ const DEFAULT_BOOKINGS = [
   }
 ];
 
-// ================= STORAGE KEYS (CARI KOS BANJARBARU V1) =================
-const KEY_KOSTS = "carikos_bjb_v1_kosts";
-const KEY_FAVS = "carikos_bjb_v1_favs";
-const KEY_BOOKINGS = "carikos_bjb_v1_bookings";
+// ================= STORAGE CACHE LOKAL (FAVORIT & BACKUP OFFLINE) =================
+const KEY_KOSTS_CACHE = "carikos_bjb_fb_kosts_cache";
+const KEY_FAVS = "carikos_bjb_fb_favs";
+const KEY_BOOKINGS_CACHE = "carikos_bjb_fb_bookings_cache";
 
 // ================= STATE =================
-let kosts = loadJSON(KEY_KOSTS, DEFAULT_KOSTS);
+let kosts = loadJSON(KEY_KOSTS_CACHE, DEFAULT_KOSTS);
 let favorites = loadJSON(KEY_FAVS, [401, 404]);
-let bookings = loadJSON(KEY_BOOKINGS, DEFAULT_BOOKINGS);
+let bookings = loadJSON(KEY_BOOKINGS_CACHE, DEFAULT_BOOKINGS);
 
 let activeRole = "seeker";
 let activeView = "view-explore";
@@ -357,6 +360,118 @@ let occChartInstance = null;
 
 let modalPhotos = [];
 let modalCustomFacilities = [];
+
+// ================= FIREBASE REST API HELPERS =================
+async function fbRequest(path, method = "GET", body = null) {
+  const opts = {
+    method,
+    headers: { "Content-Type": "application/json" }
+  };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, opts);
+  if (!res.ok) throw new Error(`Firebase HTTP ${res.status}`);
+  return res.json();
+}
+
+function normalizeKost(k) {
+  return {
+    ...k,
+    id: Number(k.id),
+    harga: Number(k.harga || 0),
+    hargaCoret: k.hargaCoret ? Number(k.hargaCoret) : null,
+    rating: Number(k.rating || 4.9),
+    ulasan: Number(k.ulasan || 1),
+    totalKamar: Number(k.totalKamar || 10),
+    sisaKamar: Number(k.sisaKamar ?? 0),
+    lat: Number(k.lat || BJB_CENTERS["Banjarbaru Utara"].lat),
+    lng: Number(k.lng || BJB_CENTERS["Banjarbaru Utara"].lng),
+    fasilitas: Array.isArray(k.fasilitas)
+      ? k.fasilitas
+      : k.fasilitas
+      ? Object.values(k.fasilitas)
+      : ["WiFi", "KM Dalam"],
+    peraturan: Array.isArray(k.peraturan)
+      ? k.peraturan
+      : k.peraturan
+      ? Object.values(k.peraturan)
+      : [],
+    fotos: Array.isArray(k.fotos)
+      ? k.fotos
+      : k.fotos
+      ? Object.values(k.fotos)
+      : ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80"]
+  };
+}
+
+function sortKostsOrder(arr) {
+  return arr.sort((a, b) => {
+    const aNew = a.id > 1000000;
+    const bNew = b.id > 1000000;
+    if (aNew && bNew) return b.id - a.id; // Kos baru di paling atas
+    if (aNew) return -1;
+    if (bNew) return 1;
+    return a.id - b.id; // Kos bawaan urut rapi 401..412
+  });
+}
+
+async function seedDefaultDataToFirebase() {
+  const kostsObj = {};
+  DEFAULT_KOSTS.forEach((k) => {
+    kostsObj[`k_${k.id}`] = k;
+  });
+
+  const bookingsObj = {};
+  DEFAULT_BOOKINGS.forEach((b) => {
+    bookingsObj[b.id] = b;
+  });
+
+  await Promise.all([
+    fbRequest("kosts", "PUT", kostsObj),
+    fbRequest("bookings", "PUT", bookingsObj),
+    fbRequest("initialized", "PUT", true)
+  ]);
+}
+
+async function syncFromFirebase(showErrorToast = false) {
+  try {
+    const [initialized, kostsData, bookingsData] = await Promise.all([
+      fbRequest("initialized"),
+      fbRequest("kosts"),
+      fbRequest("bookings")
+    ]);
+
+    if (!initialized && !kostsData) {
+      await seedDefaultDataToFirebase();
+      kosts = JSON.parse(JSON.stringify(DEFAULT_KOSTS));
+      bookings = JSON.parse(JSON.stringify(DEFAULT_BOOKINGS));
+    } else {
+      const parsedKosts = kostsData ? Object.values(kostsData).filter(Boolean).map(normalizeKost) : [];
+      kosts = sortKostsOrder(parsedKosts);
+
+      const parsedBookings = bookingsData ? Object.values(bookingsData).filter(Boolean) : [];
+      bookings = parsedBookings.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+    }
+
+    saveLocalCache();
+    updateBadges();
+    refreshActiveView();
+  } catch (err) {
+    console.error("Gagal sinkronisasi Firebase:", err);
+    if (showErrorToast) {
+      showToast("Gagal sinkron ke Firebase. Pastikan internet aktif & mode test belum kedaluwarsa.");
+    }
+  }
+}
+
+function refreshActiveView() {
+  if (activeView === "view-explore") renderExplore();
+  if (activeView === "view-map") initOrUpdateMap();
+  if (activeView === "view-favorites") renderFavorites();
+  if (activeView === "view-bookings") renderSeekerBookings();
+  if (activeView === "view-owner-dashboard") renderOwnerDashboard();
+  if (activeView === "view-owner-properties") renderOwnerProperties();
+  if (activeView === "view-owner-requests") renderOwnerRequests();
+}
 
 // ================= HELPERS JARAK KAMPUS (HAVERSINE) =================
 function calcDistanceKm(lat1, lng1, lat2, lng2) {
@@ -422,13 +537,13 @@ function loadJSON(key, fallback) {
   }
 }
 
-function saveState() {
+function saveLocalCache() {
   try {
-    localStorage.setItem(KEY_KOSTS, JSON.stringify(kosts));
+    localStorage.setItem(KEY_KOSTS_CACHE, JSON.stringify(kosts));
     localStorage.setItem(KEY_FAVS, JSON.stringify(favorites));
-    localStorage.setItem(KEY_BOOKINGS, JSON.stringify(bookings));
+    localStorage.setItem(KEY_BOOKINGS_CACHE, JSON.stringify(bookings));
   } catch (err) {
-    showToast("Penyimpanan browser penuh. Gunakan foto lebih kecil atau URL foto.");
+    // Abaikan jika cache lokal penuh karena data utama aman di Firebase
   }
 }
 
@@ -459,7 +574,7 @@ function showToast(msg) {
   el.className = "toast";
   el.textContent = msg;
   container.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  setTimeout(() => el.remove(), 3400);
 }
 
 function compressImageFile(file) {
@@ -468,13 +583,13 @@ function compressImageFile(file) {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 900;
+        const maxW = 720;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
+        resolve(canvas.toDataURL("image/jpeg", 0.65));
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -520,14 +635,9 @@ window.switchView = function (viewId) {
   });
 
   closeMobileSidebar();
-
-  if (viewId === "view-explore") renderExplore();
-  if (viewId === "view-map") initOrUpdateMap();
-  if (viewId === "view-favorites") renderFavorites();
-  if (viewId === "view-bookings") renderSeekerBookings();
-  if (viewId === "view-owner-dashboard") renderOwnerDashboard();
-  if (viewId === "view-owner-properties") renderOwnerProperties();
-  if (viewId === "view-owner-requests") renderOwnerRequests();
+  refreshActiveView();
+  // Ambil data terbaru secara senyap agar selalu sinkron antar perangkat
+  syncFromFirebase(false);
 };
 
 function switchRole(role) {
@@ -621,7 +731,17 @@ function getFilteredKosts() {
       k.fasilitas.some((f) => f.toLowerCase().includes(q));
     const matchArea = area === "all" || k.kota === area;
     const matchType = type === "all" || k.tipe === type;
-    const matchPrice = maxPrice === "all" || k.harga <= Number(maxPrice);
+
+    let matchPrice = true;
+    if (maxPrice !== "all") {
+      if (maxPrice.includes("-")) {
+        const [minP, maxP] = maxPrice.split("-").map(Number);
+        matchPrice = k.harga >= minP && k.harga <= maxP;
+      } else {
+        matchPrice = k.harga <= Number(maxPrice);
+      }
+    }
+
     const matchFac = selectedFacilities.every((sf) => k.fasilitas.includes(sf));
     const matchRadius = maxRadiusKm === null || distInfo.km <= maxRadiusKm;
 
@@ -701,7 +821,6 @@ function initOrUpdateMap() {
   mapMarkers = [];
   campusMarkers = [];
 
-  // Pin kampus Banjarbaru
   BJB_CAMPUSES.forEach((c) => {
     const nearCount = kosts.filter((k) => calcDistanceKm(k.lat, k.lng, c.lat, c.lng) <= 2).length;
     const icon = L.divIcon({
@@ -723,7 +842,6 @@ function initOrUpdateMap() {
     campusMarkers.push(marker);
   });
 
-  // Pin harga kos
   const filtered = activeMapCity === "all" ? kosts : kosts.filter((k) => k.kota === activeMapCity);
   filtered.forEach((k) => {
     if (!k.lat || !k.lng) return;
@@ -800,7 +918,7 @@ window.toggleFavorite = function (id) {
     favorites.push(id);
     showToast("Disimpan ke daftar favorit");
   }
-  saveState();
+  saveLocalCache();
   updateBadges();
   if (activeView === "view-explore") renderExplore();
   if (activeView === "view-favorites") renderFavorites();
@@ -840,13 +958,18 @@ function renderSeekerBookings() {
     .join("");
 }
 
-window.cancelBooking = function (id) {
+window.cancelBooking = async function (id) {
   if (!confirm("Batalkan pengajuan sewa ini?")) return;
-  bookings = bookings.filter((b) => b.id !== id);
-  saveState();
-  updateBadges();
-  renderSeekerBookings();
-  showToast("Pengajuan sewa dibatalkan");
+  try {
+    await fbRequest(`bookings/${id}`, "DELETE");
+    bookings = bookings.filter((b) => b.id !== id);
+    saveLocalCache();
+    updateBadges();
+    renderSeekerBookings();
+    showToast("Pengajuan sewa dibatalkan");
+  } catch (err) {
+    showToast("Gagal membatalkan pengajuan ke server.");
+  }
 };
 
 // ================= SLIDE-OVER DETAIL DRAWER =================
@@ -967,7 +1090,7 @@ window.openDetailDrawer = function (id) {
         <a href="https://wa.me/${waNumber}?text=${pesanWa}" target="_blank" class="btn-wa-outline">
           💬 Chat WA Pemilik
         </a>
-        <button type="button" class="btn-primary" onclick="submitBooking(${kost.id})" ${kost.sisaKamar <= 0 ? "disabled" : ""}>
+        <button type="button" id="btnSubmitBooking" class="btn-primary" onclick="submitBooking(${kost.id})" ${kost.sisaKamar <= 0 ? "disabled" : ""}>
           ${kost.sisaKamar > 0 ? "Ajukan Sewa" : "Kamar Penuh"}
         </button>
       </div>
@@ -999,9 +1122,15 @@ window.recalcBooking = function (hargaBulan) {
   `;
 };
 
-window.submitBooking = function (kostId) {
+window.submitBooking = async function (kostId) {
   const kost = kosts.find((k) => k.id === kostId);
   if (!kost) return;
+
+  const btn = document.getElementById("btnSubmitBooking");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Mengirim...";
+  }
 
   const penyewa = document.getElementById("bookName").value.trim() || "Calon Penghuni";
   const noHpPenyewa = document.getElementById("bookPhone").value.trim() || "-";
@@ -1011,7 +1140,7 @@ window.submitBooking = function (kostId) {
   const total = Math.round(kost.harga * durasi * (1 - diskonRate));
 
   const newBooking = {
-    id: `BK-${new Date().getFullYear()}-${String(bookings.length + 1).padStart(2, "0")}`,
+    id: `BK-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
     kostId: kost.id,
     kostNama: kost.nama,
     kostWa: normalizeWa(kost.whatsapp),
@@ -1023,11 +1152,20 @@ window.submitBooking = function (kostId) {
     status: "Menunggu"
   };
 
-  bookings.unshift(newBooking);
-  saveState();
-  updateBadges();
-  closeDetailDrawer();
-  showToast(`Pengajuan ${newBooking.id} berhasil dikirim!`);
+  try {
+    await fbRequest(`bookings/${newBooking.id}`, "PUT", newBooking);
+    bookings.unshift(newBooking);
+    saveLocalCache();
+    updateBadges();
+    closeDetailDrawer();
+    showToast(`Pengajuan ${newBooking.id} terkirim online!`);
+  } catch (err) {
+    showToast("Gagal mengirim pengajuan ke server Firebase.");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Ajukan Sewa";
+    }
+  }
 };
 
 function closeDetailDrawer() {
@@ -1133,21 +1271,29 @@ function renderRequestsTable(tbodyId, data) {
     .join("");
 }
 
-window.updateBookingStatus = function (bookingId, status) {
+window.updateBookingStatus = async function (bookingId, status) {
   const item = bookings.find((b) => b.id === bookingId);
   if (!item) return;
-  item.status = status;
 
-  if (status === "Disetujui") {
-    const kost = kosts.find((k) => k.id === item.kostId);
-    if (kost && kost.sisaKamar > 0) kost.sisaKamar -= 1;
+  try {
+    await fbRequest(`bookings/${bookingId}`, "PATCH", { status });
+    item.status = status;
+
+    if (status === "Disetujui") {
+      const kost = kosts.find((k) => k.id === item.kostId);
+      if (kost && kost.sisaKamar > 0) {
+        kost.sisaKamar -= 1;
+        await fbRequest(`kosts/k_${kost.id}`, "PATCH", { sisaKamar: kost.sisaKamar });
+      }
+    }
+
+    saveLocalCache();
+    updateBadges();
+    refreshActiveView();
+    showToast(`Pengajuan ${bookingId} telah ${status.toLowerCase()}.`);
+  } catch (err) {
+    showToast("Gagal memperbarui status ke server Firebase.");
   }
-
-  saveState();
-  updateBadges();
-  if (activeView === "view-owner-dashboard") renderOwnerDashboard();
-  if (activeView === "view-owner-requests") renderOwnerRequests();
-  showToast(`Pengajuan ${bookingId} telah ${status.toLowerCase()}.`);
 };
 
 function renderOwnerRequests() {
@@ -1190,14 +1336,19 @@ function renderOwnerProperties() {
     .join("");
 }
 
-window.deleteProperty = function (id) {
-  if (!confirm("Hapus properti kos ini dari katalog dan peta?")) return;
-  kosts = kosts.filter((k) => k.id !== id);
-  favorites = favorites.filter((f) => f !== id);
-  saveState();
-  updateBadges();
-  renderOwnerProperties();
-  showToast("Properti berhasil dihapus");
+window.deleteProperty = async function (id) {
+  if (!confirm("Hapus properti kos ini secara permanen dari semua perangkat?")) return;
+  try {
+    await fbRequest(`kosts/k_${id}`, "DELETE");
+    kosts = kosts.filter((k) => k.id !== id);
+    favorites = favorites.filter((f) => f !== id);
+    saveLocalCache();
+    updateBadges();
+    renderOwnerProperties();
+    showToast("Properti berhasil dihapus secara online");
+  } catch (err) {
+    showToast("Gagal menghapus properti dari Firebase.");
+  }
 };
 
 // ================= MODAL TAMBAH & EDIT PROPERTI =================
@@ -1458,13 +1609,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.getElementById("sidebarOverlay").addEventListener("click", closeMobileSidebar);
 
-  // Reset demo data
-  document.getElementById("btnResetDemo").addEventListener("click", () => {
-    if (!confirm("Kembalikan semua data kos Banjarbaru, favorit, dan pengajuan ke data awal?")) return;
-    localStorage.removeItem(KEY_KOSTS);
-    localStorage.removeItem(KEY_FAVS);
-    localStorage.removeItem(KEY_BOOKINGS);
-    location.reload();
+  // Reset data online ke 12 kos awal Banjarbaru
+  document.getElementById("btnResetDemo").addEventListener("click", async () => {
+    if (!confirm("Reset data online di Firebase kembali ke 12 data kos awal Banjarbaru?")) return;
+    try {
+      showToast("Mereset data di Firebase...");
+      await seedDefaultDataToFirebase();
+      localStorage.removeItem(KEY_FAVS);
+      favorites = [401, 404];
+      await syncFromFirebase(true);
+      showToast("Data berhasil dikembalikan ke awal!");
+    } catch (err) {
+      showToast("Gagal mereset data ke Firebase.");
+    }
   });
 
   // Upload multiple photos
@@ -1472,7 +1629,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const files = Array.from(e.target.files || []);
     for (const file of files) {
       if (modalPhotos.length >= 6) {
-        showToast("Maksimal 6 foto per properti agar penyimpanan ringan.");
+        showToast("Maksimal 6 foto per properti agar upload cepat.");
         break;
       }
       try {
@@ -1527,9 +1684,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Submit Tambah / Edit Kos
-  document.getElementById("propertyForm").addEventListener("submit", (e) => {
+  // Submit Tambah / Edit Kos ke Firebase
+  document.getElementById("propertyForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById("btnSubmitProperty");
+    const originalText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Menyimpan ke server...";
+
     const editId = document.getElementById("editKostId").value;
     const checkedFac = [...document.querySelectorAll("#facilityCheckboxGrid input:checked")].map((el) => el.value);
     const allFacilities = [...new Set([...checkedFac, ...modalCustomFacilities])];
@@ -1540,6 +1702,8 @@ document.addEventListener("DOMContentLoaded", () => {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const existing = editId ? kosts.find((k) => k.id === Number(editId)) : null;
+
     const payload = {
       id: editId ? Number(editId) : Date.now(),
       nama: document.getElementById("inputNama").value.trim(),
@@ -1549,8 +1713,8 @@ document.addEventListener("DOMContentLoaded", () => {
       lokasi: document.getElementById("inputLokasi").value.trim(),
       harga: Number(document.getElementById("inputHarga").value),
       hargaCoret: hargaCoretVal > 0 ? hargaCoretVal : null,
-      rating: 4.9,
-      ulasan: 1,
+      rating: existing ? existing.rating : 4.9,
+      ulasan: existing ? existing.ulasan : 1,
       totalKamar: Number(document.getElementById("inputTotalKamar").value),
       sisaKamar: Number(document.getElementById("inputSisaKamar").value),
       lat: Number(document.getElementById("inputLat").value) || BJB_CENTERS["Banjarbaru Utara"].lat,
@@ -1564,26 +1728,33 @@ document.addEventListener("DOMContentLoaded", () => {
         : ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80"]
     };
 
-    if (editId) {
-      const idx = kosts.findIndex((k) => k.id === Number(editId));
-      if (idx !== -1) {
-        payload.rating = kosts[idx].rating;
-        payload.ulasan = kosts[idx].ulasan;
-        kosts[idx] = payload;
-      }
-      showToast(`Properti "${payload.nama}" berhasil diperbarui!`);
-    } else {
-      kosts.unshift(payload);
-      showToast(`Properti "${payload.nama}" berhasil dipublikasikan ke Cari Kos!`);
-    }
+    try {
+      await fbRequest(`kosts/k_${payload.id}`, "PUT", payload);
 
-    saveState();
-    closePropertyModal();
-    if (activeView === "view-owner-properties") renderOwnerProperties();
-    if (activeView === "view-owner-dashboard") renderOwnerDashboard();
+      if (editId) {
+        const idx = kosts.findIndex((k) => k.id === Number(editId));
+        if (idx !== -1) kosts[idx] = payload;
+        showToast(`Properti "${payload.nama}" diperbarui di semua perangkat!`);
+      } else {
+        kosts.unshift(payload);
+        kosts = sortKostsOrder(kosts);
+        showToast(`Properti "${payload.nama}" tayang online di semua perangkat!`);
+      }
+
+      saveLocalCache();
+      closePropertyModal();
+      refreshActiveView();
+    } catch (err) {
+      console.error(err);
+      showToast("Gagal menyimpan ke Firebase. Cek koneksi internet atau ukuran foto.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
+    }
   });
 
-  // Initial Render
+  // Render cepat dari cache lokal lalu langsung sinkron ke Firebase
   updateBadges();
   renderExplore();
+  syncFromFirebase(true);
 });
