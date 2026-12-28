@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cari Kos — Pencarian & Manajemen Kost Banjarbaru</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay hidden"></div>
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+          </div>
+          <div>
+            <span class="brand-name">Cari <span>Kos</span></span>
+            <small class="brand-sub">Khusus Area Banjarbaru</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="role-switcher">
+        <button id="btnRoleSeeker" type="button" class="role-btn active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          Pencari
+        </button>
+        <button id="btnRoleOwner" type="button" class="role-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+          Pemilik
+        </button>
+      </div>
+
+      <nav id="navSeeker" class="sidebar-nav">
+        <span class="nav-label">MENU PENCARI</span>
+        <button type="button" class="nav-item active" data-view="view-explore">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          <span>Jelajah Kos</span>
+        </button>
+        <button type="button" class="nav-item" data-view="view-map">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+          <span>Peta & Radius Kampus</span>
+        </button>
+        <button type="button" class="nav-item" data-view="view-favorites">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>Tersimpan</span>
+          <span id="badgeFav" class="nav-badge">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="view-bookings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+          <span>Pengajuan Sewa</span>
+          <span id="badgeBooking" class="nav-badge">0</span>
+        </button>
+      </nav>
+
+      <nav id="navOwner" class="sidebar-nav hidden">
+        <span class="nav-label">DASHBOARD PEMILIK</span>
+        <button type="button" class="nav-item active" data-view="view-owner-dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          <span>Ringkasan Analitik</span>
+        </button>
+        <button type="button" class="nav-item" data-view="view-owner-properties">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Kelola Properti</span>
+        </button>
+        <button type="button" class="nav-item" data-view="view-owner-requests">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          <span>Permintaan Sewa</span>
+          <span id="badgeOwnerReq" class="nav-badge alert">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-avatar">BJB</div>
+          <div class="user-info">
+            <strong id="sidebarUserName">Kota Banjarbaru</strong>
+            <small id="sidebarUserRole">Pencari Kos</small>
+          </div>
+          <button id="btnResetDemo" type="button" class="icon-btn-sm" title="Reset Data Awal Banjarbaru">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" type="button" class="mobile-menu-btn" aria-label="Buka Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div class="search-bar">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" id="globalSearch" placeholder="Cari kos di Banjarbaru (Loktabat, Komet, Sungai Ulin, STMIK, ULM)..." />
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button id="btnQuickRoleTop" type="button" class="btn-secondary">Buka Panel Pemilik</button>
+          <button id="btnAddKostTop" type="button" class="btn-primary hidden">+ Tambah Kos</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- VIEW 1: JELAJAH KOS -->
+        <section id="view-explore" class="view-section active">
+          <div class="section-head">
+            <div>
+              <h1>Cari Kos di Banjarbaru</h1>
+              <p class="subtitle">Temukan kamar kos strategis di seluruh kecamatan Banjarbaru lengkap dengan acuan jarak ke kampus.</p>
+            </div>
+            <div class="view-toggle">
+              <button id="btnViewGrid" type="button" class="toggle-btn active" title="Tampilan Grid">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+              </button>
+              <button id="btnViewList" type="button" class="toggle-btn" title="Tampilan List">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Toolbar -->
+          <div class="filter-panel">
+            <!-- Acuan Kampus Banjarbaru -->
+            <div class="campus-filter-bar">
+              <div class="campus-bar-title">
+                <span>🎓 Acuan Jarak Kampus Banjarbaru</span>
+                <small>Pilih kampus untuk melihat jarak & kos terdekat</small>
+              </div>
+              <div class="campus-bar-controls">
+                <select id="filterCampus">
+                  <option value="all">Semua Kampus Banjarbaru (Otomatis Terdekat)</option>
+                </select>
+                <select id="filterRadius">
+                  <option value="all">Semua Jarak</option>
+                  <option value="1">Sangat Dekat (≤ 1 km)</option>
+                  <option value="2">Dekat Kampus (≤ 2 km)</option>
+                  <option value="3">Radius ≤ 3 km</option>
+                  <option value="5">Radius ≤ 5 km</option>
+                </select>
+                <button type="button" id="btnQuickNearCampus" class="campus-toggle-btn">
+                  ⚡ Khusus Dekat Kampus (≤ 2 km)
+                </button>
+              </div>
+            </div>
+
+            <!-- Filter Wilayah Kecamatan Banjarbaru -->
+            <div class="filter-row">
+              <div class="filter-group">
+                <label>Kecamatan di Banjarbaru</label>
+                <select id="filterCity">
+                  <option value="all">Semua Area Banjarbaru</option>
+                  <option value="Banjarbaru Utara">Banjarbaru Utara (Loktabat, Komet, Mentaos, Sungai Ulin)</option>
+                  <option value="Banjarbaru Selatan">Banjarbaru Selatan (Loktabat Sel., Sungai Besar, Kemuning)</option>
+                  <option value="Landasan Ulin">Landasan Ulin (Guntung Manggis, Syamsudin Noor)</option>
+                  <option value="Liang Anggang">Liang Anggang (KM 18 – KM 23)</option>
+                  <option value="Cempaka">Cempaka (Palam, Sungai Tiung, Perkantoran)</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>Tipe Kos</label>
+                <select id="filterType">
+                  <option value="all">Semua Tipe</option>
+                  <option value="Putra">Putra</option>
+                  <option value="Putri">Putri</option>
+                  <option value="Campur">Campur</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>Batas Harga / Bulan</label>
+                <select id="filterPrice">
+                  <option value="all">Semua Harga</option>
+                  <option value="1000000">≤ Rp 500.000</option>
+                  <option value="1500000">≤ Rp 1.000.000</option>
+                  <option value="2000000">≤ Rp 1.500.000</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>Urutkan</label>
+                <select id="filterSort">
+                  <option value="recommended">Rekomendasi Andalan</option>
+                  <option value="nearest">Terdekat dari Kampus</option>
+                  <option value="cheapest">Harga Termurah</option>
+                  <option value="expensive">Harga Termahal</option>
+                  <option value="rating">Rating Tertinggi</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="chips-row">
+              <span class="chips-label">Fasilitas:</span>
+              <button type="button" class="chip" data-facility="AC">❄️ AC</button>
+              <button type="button" class="chip" data-facility="WiFi">📶 WiFi</button>
+              <button type="button" class="chip" data-facility="KM Dalam">🚿 KM Dalam</button>
+              <button type="button" class="chip" data-facility="Parkir Mobil">🚗 Parkir Mobil</button>
+              <button type="button" class="chip" data-facility="Akses 24 Jam">🔑 Akses 24 Jam</button>
+              <button type="button" class="chip" data-facility="Water Heater">🔥 Water Heater</button>
+              <button type="button" class="chip" data-facility="CCTV">📹 CCTV</button>
+              <button type="button" class="chip" data-facility="Dapur Bersama">🍳 Dapur Bersama</button>
+              <div class="filter-right-meta">
+                <span id="exploreCount" class="result-pill">0 Kos ditemukan</span>
+                <button id="btnResetFilters" type="button" class="btn-link">Reset Filter</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="kostGrid" class="kost-grid"></div>
+        </section>
+
+        <!-- VIEW 2: PETA INTERAKTIF BANJARBARU -->
+        <section id="view-map" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Peta Sebaran Kos Banjarbaru</h1>
+              <p class="subtitle">Pin ungu (🎓) menandai kampus di Banjarbaru. Pilih kampus di kanan untuk melihat lingkaran radius 2 km.</p>
+            </div>
+          </div>
+
+          <div class="map-toolbar-row">
+            <div class="map-toolbar">
+              <button type="button" class="map-city-btn active" data-city="all">Semua Banjarbaru</button>
+              <button type="button" class="map-city-btn" data-city="Banjarbaru Utara">Banjarbaru Utara</button>
+              <button type="button" class="map-city-btn" data-city="Banjarbaru Selatan">Banjarbaru Selatan</button>
+              <button type="button" class="map-city-btn" data-city="Landasan Ulin">Landasan Ulin</button>
+              <button type="button" class="map-city-btn" data-city="Liang Anggang">Liang Anggang</button>
+              <button type="button" class="map-city-btn" data-city="Cempaka">Cempaka</button>
+            </div>
+            <div class="map-campus-select-wrap">
+              <select id="mapCampusFocus">
+                <option value="all">🎓 Fokus ke Kampus Banjarbaru...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="map-card">
+            <div id="fullMap"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: FAVORIT -->
+        <section id="view-favorites" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Kos Tersimpan</h1>
+              <p class="subtitle">Daftar kos incaranmu di Banjarbaru untuk dibandingkan jarak ke kampus & harganya.</p>
+            </div>
+          </div>
+          <div id="favoritesGrid" class="kost-grid"></div>
+        </section>
+
+        <!-- VIEW 4: PENGAJUAN SEWA (PENCARI) -->
+        <section id="view-bookings" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Pengajuan Sewa Saya</h1>
+              <p class="subtitle">Pantau status persetujuan pemilik kos secara real-time atau hubungi via WhatsApp.</p>
+            </div>
+          </div>
+          <div id="bookingsList" class="stack-list"></div>
+        </section>
+
+        <!-- VIEW 5: OWNER ANALYTICS DASHBOARD -->
+        <section id="view-owner-dashboard" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Ringkasan Bisnis Kos Banjarbaru</h1>
+              <p class="subtitle">Pantau okupansi, estimasi pendapatan, dan kelola permintaan calon penghuni.</p>
+            </div>
+            <button type="button" class="btn-primary" onclick="openPropertyModal()">+ Tambah Properti Baru</button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span>Estimasi Pendapatan / Bln</span>
+                <div class="kpi-icon indigo">Rp</div>
+              </div>
+              <h2 id="kpiRevenue">Rp 0</h2>
+              <span class="kpi-trend positive">Dari kamar terisi aktif</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span>Tingkat Okupansi</span>
+                <div class="kpi-icon emerald">%</div>
+              </div>
+              <h2 id="kpiOccupancy">0%</h2>
+              <span id="kpiRoomsSub" class="kpi-trend neutral">0 / 0 kamar terisi</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span>Total Properti Aktif</span>
+                <div class="kpi-icon amber">🏠</div>
+              </div>
+              <h2 id="kpiProperties">0 Unit</h2>
+              <span class="kpi-trend neutral">Tampil di katalog & peta</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span>Permintaan Menunggu</span>
+                <div class="kpi-icon rose">⏳</div>
+              </div>
+              <h2 id="kpiPending">0</h2>
+              <span class="kpi-trend neutral">Perlu konfirmasi pemilik</span>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3>Tren Pendapatan 6 Bulan Terakhir</h3>
+                <span class="badge-soft">Juta Rupiah</span>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="revenueChart"></canvas>
+              </div>
+            </div>
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3>Ketersediaan Kamar</h3>
+                <span class="badge-soft">Live</span>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="occupancyChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <h3>Permintaan Sewa Terbaru</h3>
+              <button type="button" class="btn-link" onclick="switchView('view-owner-requests')">Lihat Semua →</button>
+            </div>
+            <div class="table-responsive">
+              <table class="pro-table">
+                <thead>
+                  <tr>
+                    <th>Kode</th>
+                    <th>Penyewa</th>
+                    <th>Properti</th>
+                    <th>Mulai / Durasi</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="ownerRecentRequests"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: KELOLA PROPERTI (OWNER) -->
+        <section id="view-owner-properties" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Kelola Properti Kos</h1>
+              <p class="subtitle">Tambah kos baru, upload foto kamar, atur nomor WA, fasilitas, dan titik peta Banjarbaru.</p>
+            </div>
+            <button type="button" class="btn-primary" onclick="openPropertyModal()">+ Tambah Properti Baru</button>
+          </div>
+          <div class="panel-card">
+            <div class="table-responsive">
+              <table class="pro-table">
+                <thead>
+                  <tr>
+                    <th>Properti & Foto</th>
+                    <th>Kampus Terdekat</th>
+                    <th>Tipe</th>
+                    <th>Harga / Bln</th>
+                    <th>Kamar</th>
+                    <th>No. WA</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="ownerPropertiesTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: PERMINTAAN SEWA (OWNER) -->
+        <section id="view-owner-requests" class="view-section">
+          <div class="section-head">
+            <div>
+              <h1>Semua Permintaan Sewa</h1>
+              <p class="subtitle">Setujui atau tolak pengajuan kamar. Sisa kamar otomatis berkurang jika disetujui.</p>
+            </div>
+          </div>
+          <div class="panel-card">
+            <div class="table-responsive">
+              <table class="pro-table">
+                <thead>
+                  <tr>
+                    <th>Kode</th>
+                    <th>Penyewa</th>
+                    <th>Properti</th>
+                    <th>Mulai / Durasi</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="ownerRequestsTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER DETAIL & BOOKING DRAWER -->
+  <div id="drawerOverlay" class="drawer-overlay hidden"></div>
+  <aside id="detailDrawer" class="detail-drawer">
+    <div class="drawer-topbar">
+      <h3>Detail Kos & Jarak Kampus</h3>
+      <button id="closeDrawer" type="button" class="icon-btn" aria-label="Tutup">&times;</button>
+    </div>
+    <div id="drawerContent" class="drawer-body"></div>
+  </aside>
+
+  <!-- MODAL TAMBAH / EDIT PROPERTI KOS (OWNER) -->
+  <div id="propertyModal" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="propertyModalTitle">Tambah Properti Kos Baru</h3>
+        <button id="closePropertyModal" type="button" class="icon-btn" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="propertyForm" class="modal-form">
+        <input type="hidden" id="editKostId" value="" />
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Nama Kos *</label>
+            <input type="text" id="inputNama" required placeholder="Contoh: Kos Loktabat Executive" />
+          </div>
+          <div class="form-field">
+            <label>Nama Pemilik / Pengelola *</label>
+            <input type="text" id="inputPemilik" required placeholder="Contoh: Ibu Hj. Rahmah" />
+          </div>
+          <div class="form-field">
+            <label>Kecamatan (Banjarbaru) *</label>
+            <select id="inputKota" required>
+              <option value="Banjarbaru Utara">Banjarbaru Utara</option>
+              <option value="Banjarbaru Selatan">Banjarbaru Selatan</option>
+              <option value="Landasan Ulin">Landasan Ulin</option>
+              <option value="Liang Anggang">Liang Anggang</option>
+              <option value="Cempaka">Cempaka</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Tipe Kos *</label>
+            <select id="inputTipe">
+              <option value="Putra">Putra</option>
+              <option value="Putri">Putri</option>
+              <option value="Campur">Campur</option>
+            </select>
+          </div>
+          <div class="form-field full">
+            <label>Alamat Lengkap / Kelurahan di Banjarbaru *</label>
+            <input type="text" id="inputLokasi" required placeholder="Contoh: Jl. A. Yani KM 33, Loktabat Selatan, Banjarbaru" />
+          </div>
+          <div class="form-field">
+            <label>Harga per Bulan (Rp) *</label>
+            <input type="number" id="inputHarga" required min="250000" step="50000" placeholder="1250000" />
+          </div>
+          <div class="form-field">
+            <label>Harga Coret / Promo (Opsional)</label>
+            <input type="number" id="inputHargaCoret" min="0" step="50000" placeholder="1400000" />
+          </div>
+          <div class="form-field">
+            <label>Total Kamar *</label>
+            <input type="number" id="inputTotalKamar" required min="1" value="12" />
+          </div>
+          <div class="form-field">
+            <label>Sisa Kamar Kosong *</label>
+            <input type="number" id="inputSisaKamar" required min="0" value="3" />
+          </div>
+          <div class="form-field full">
+            <label>Nomor WhatsApp Pemilik * (Bisa 08... atau 628...)</label>
+            <input type="text" id="inputWa" required placeholder="081234567890" />
+          </div>
+
+          <!-- MULTI UPLOAD FOTO -->
+          <div class="form-field full">
+            <label>Foto-Foto Kos (Upload banyak foto dari laptop/HP atau tambah link URL)</label>
+            <div class="photo-uploader">
+              <label class="upload-dropzone" for="inputFotoFile">
+                <strong>📁 Klik untuk Upload Foto dari Perangkat</strong>
+                <span>Bisa pilih lebih dari 1 foto sekaligus (JPG, PNG, WEBP)</span>
+                <input type="file" id="inputFotoFile" accept="image/*" multiple hidden />
+              </label>
+
+              <div class="url-add-row">
+                <input type="url" id="inputFotoUrl" placeholder="Atau tempel URL foto (https://...) lalu klik Tambah" />
+                <button type="button" id="btnAddFotoUrl" class="btn-secondary">Tambah URL</button>
+              </div>
+
+              <div id="photoPreviewGrid" class="photo-preview-grid"></div>
+            </div>
+          </div>
+
+          <!-- FASILITAS LENGKAP + CUSTOM -->
+          <div class="form-field full">
+            <label>Pilih Fasilitas Kos</label>
+            <div id="facilityCheckboxGrid" class="checkbox-grid">
+              <label><input type="checkbox" value="AC" /> AC</label>
+              <label><input type="checkbox" value="WiFi" checked /> WiFi</label>
+              <label><input type="checkbox" value="KM Dalam" checked /> KM Dalam</label>
+              <label><input type="checkbox" value="Kasur Springbed" checked /> Kasur Springbed</label>
+              <label><input type="checkbox" value="Lemari Pakaian" /> Lemari Pakaian</label>
+              <label><input type="checkbox" value="Meja Belajar" /> Meja Belajar</label>
+              <label><input type="checkbox" value="Akses 24 Jam" /> Akses 24 Jam</label>
+              <label><input type="checkbox" value="CCTV" /> CCTV</label>
+              <label><input type="checkbox" value="Parkir Motor" checked /> Parkir Motor</label>
+              <label><input type="checkbox" value="Parkir Mobil" /> Parkir Mobil</label>
+              <label><input type="checkbox" value="Water Heater" /> Water Heater</label>
+              <label><input type="checkbox" value="Dapur Bersama" /> Dapur Bersama</label>
+              <label><input type="checkbox" value="Kulkas Umum" /> Kulkas Umum</label>
+              <label><input type="checkbox" value="Laundry" /> Laundry</label>
+            </div>
+            <div class="url-add-row" style="margin-top:8px;">
+              <input type="text" id="inputCustomFacility" placeholder="Tambah fasilitas lain (misal: Smart Lock, Musholla)..." />
+              <button type="button" id="btnAddCustomFacility" class="btn-secondary">+ Fasilitas</button>
+            </div>
+            <div id="customFacilityTags" class="fac-tags" style="margin-top:8px;"></div>
+          </div>
+
+          <!-- PETA PICKER KOORDINAT -->
+          <div class="form-field full">
+            <label>Titik Lokasi di Peta Banjarbaru (Klik/geser pin untuk hitung jarak ke kampus otomatis)</label>
+            <div id="pickerMap" class="picker-map"></div>
+            <div id="pickerNearestInfo" class="picker-campus-info">🎓 Jarak otomatis ke kampus Banjarbaru akan tampil di sini...</div>
+            <div class="coord-row">
+              <input type="number" step="any" id="inputLat" required placeholder="Latitude" />
+              <input type="number" step="any" id="inputLng" required placeholder="Longitude" />
+            </div>
+          </div>
+
+          <div class="form-field full">
+            <label>Deskripsi Kos *</label>
+            <textarea id="inputDeskripsi" rows="3" required placeholder="Jelaskan keunggulan kos, jarak ke kampus, keamanan, dan akses jalan..."></textarea>
+          </div>
+
+          <div class="form-field full">
+            <label>Peraturan Kos (Pisahkan per baris)</label>
+            <textarea id="inputPeraturan" rows="3" placeholder="Wajib menunjukkan KTP saat check-in&#10;Dilarang merokok di dalam kamar"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closePropertyModal()">Batal</button>
+          <button type="submit" id="btnSubmitProperty" class="btn-primary">Simpan & Publikasikan Kos</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
